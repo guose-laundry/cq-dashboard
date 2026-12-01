@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="20261201223444">
+<meta name="build" content="20261201230436">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>重庆公司经营数据看板 · 2026年11月</title>
 <style>
@@ -211,8 +211,16 @@ td.gtag{color:#8d767b;font-weight:600}
 .dsec li{margin:1px 0}
 .dsec em{font-style:normal;font-weight:700}
 .dsec .act{color:#8d767b}
+/* 悬停占比气泡：只在鼠标悬停/点按时出现，移开即消失 */
+#tipbox{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;
+  background:rgba(74,26,36,.95);color:#fff;font:12px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  padding:5px 9px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.22);
+  white-space:nowrap;opacity:0;transform:translateY(3px);
+  transition:opacity .1s ease,transform .1s ease}
+#tipbox.on{opacity:1;transform:translateY(0)}
 @media print{
   tr.grphide{display:none !important}
+  #tipbox{display:none !important}
 }
 </style>
 </head>
@@ -776,10 +784,11 @@ function renderCompletion() {
     const times = cs ? cs.T : 0, nCust = cs ? cs.N : 0;
     const kid = (k, arr, fmt) => EX[k] ? K.map(x => `<td class="kid">${fmt(arr[x.i] || 0)}</td>`).join('') : '';
     // 分型单元格带占比提示：该类型 ÷ 该列合计（鼠标悬停显示）
+    // 分型单元格：默认只显示数字，占比通过悬停气泡显示（data-tip）
     const kidPct = (k, arr, denom, colName) => EX[k] ? K.map(x => {
       const v = arr[x.i] || 0;
-      const t = denom ? `${x.c} ${nf.format(v)} ÷ ${colName}合计 ${nf.format(denom)} = ${pct(v / denom)}` : x.c;
-      return `<td class="kid" title="${t}">${nf.format(v)}</td>`;
+      const t = denom ? `占${colName} ${pct(v / denom)}（${nf.format(v)} ÷ ${nf.format(denom)}）` : x.c;
+      return `<td class="kid" data-tip="${t}">${nf.format(v)}</td>`;
     }).join('') : '';
     const bPer = cb.per;
     const nPer = cs ? cs.per.map(p => p[0]) : [];
@@ -804,11 +813,11 @@ function renderCompletion() {
       ${kidPct('base', bPer, cb.N, '客户基数')}
       <td title="客户数：所选区间去重客户（同一客户跨天只计 1 人）">${cs ? nf.format(nCust) : '—'}</td>
       ${kidPct('cust', nPer, nCust, '客户数')}
-      <td title="复购率 = 客户数 ÷ 客户基数（当月活跃客户占累计客户基数的比例）">${cb.N ? pct(nCust / cb.N) : '—'}</td>
+      <td data-tip="客户数 ${nf.format(nCust)} ÷ 客户基数 ${nf.format(cb.N)} = ${cb.N ? pct(nCust / cb.N) : '—'}">${cb.N ? pct(nCust / cb.N) : '—'}</td>
       ${EX.rep ? K.map(x => {
         const nb = bPer[x.i] || 0;
-        const t = nb ? `${x.c} 客户数 ${nf.format(nPer[x.i] || 0)} ÷ ${x.c} 客户基数 ${nf.format(nb)} = ${pct((nPer[x.i] || 0) / nb)}` : `${x.c} 客户基数为 0`;
-        return `<td class="kid" title="${t}">${nb ? pct((nPer[x.i] || 0) / nb) : '—'}</td>`;
+        const t = nb ? `${x.c}：客户数 ${nf.format(nPer[x.i] || 0)} ÷ 客户基数 ${nf.format(nb)} = ${pct((nPer[x.i] || 0) / nb)}` : `${x.c} 客户基数为 0`;
+        return `<td class="kid" data-tip="${t}">${nb ? pct((nPer[x.i] || 0) / nb) : '—'}</td>`;
       }).join('') : ''}
       <td title="客户次数：客户×天（同一天多次计 1 次、跨天各计 1 次）">${cs ? nf.format(times) : '—'}</td>
       ${kid('times', tPer, v => nf.format(v))}
@@ -1903,6 +1912,55 @@ function init() {
 
   re(); ry(); renderMonthTrend();
 }
+
+/* ================= 悬停占比气泡（只在悬停/点按时出现，移开即隐藏） ================= */
+(function () {
+  let box = null, hideTimer = null;
+  const ensure = () => {
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'tipbox';
+      document.body.appendChild(box);
+    }
+    return box;
+  };
+  const place = (el, x, y) => {
+    const b = ensure();
+    b.textContent = el.getAttribute('data-tip') || '';
+    b.classList.add('on');
+    const r = b.getBoundingClientRect();
+    let L = x + 14, T = y - r.height - 10;
+    if (L + r.width > window.innerWidth - 8) L = Math.max(8, window.innerWidth - r.width - 8);
+    if (T < 8) T = y + 18;
+    b.style.left = L + 'px';
+    b.style.top = T + 'px';
+  };
+  const hide = () => { if (box) box.classList.remove('on'); };
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (el) { clearTimeout(hideTimer); place(el, e.clientX, e.clientY); } else hide();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!box || !box.classList.contains('on')) return;
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (el) place(el, e.clientX, e.clientY); else hide();
+  });
+  document.addEventListener('mouseout', e => {
+    if (e.target.closest && e.target.closest('[data-tip]')) hide();
+  });
+  // 触屏：点一下显示 1.6 秒后自动隐藏
+  document.addEventListener('touchstart', e => {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (!el) { hide(); return; }
+    const t = e.touches && e.touches[0];
+    place(el, t ? t.clientX : 40, t ? t.clientY : 40);
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hide, 1600);
+  }, {passive: true});
+  window.addEventListener('scroll', hide, true);
+  window.addEventListener('resize', hide);
+})();
+
 init();
 </script>
 </body>
