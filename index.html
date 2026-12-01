@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="20261201104920">
+<meta name="build" content="20261201223444">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>重庆公司经营数据看板 · 2026年11月</title>
 <style>
@@ -717,7 +717,7 @@ function renderKPI() {
 
 /* ================= 完成情况表 ================= */
 // 客户分型列的展开状态（默认全部折叠）
-const EX = {base: false, cust: false, times: false, freq: false};
+const EX = {base: false, cust: false, rep: false, times: false, freq: false};
 function toggleEx(k) { EX[k] = !EX[k]; renderCompletion(); }
 window.toggleEx = toggleEx;
 // 「卡项流水」只覆盖最近两个月，更早月份的新客/续充等结构列无数据源，显示「—」而不是 0
@@ -730,7 +730,8 @@ function renderCompletion() {
   const K = CUST_TYPES;                       // 展开后显示的类型列
   const nk = K.length;
   // 营收组 = 营收/目标/完成率 + 4 个可展开指标（各 1 列，展开后每列追加 nk 列）+ 件数…券占比 6 列
-  const revCols = 13 + (EX.base ? nk : 0) + (EX.cust ? nk : 0) + (EX.times ? nk : 0) + (EX.freq ? nk : 0);
+  const revCols = 14 + (EX.base ? nk : 0) + (EX.cust ? nk : 0) + (EX.rep ? nk : 0
+      ) + (EX.times ? nk : 0) + (EX.freq ? nk : 0);
   const thTgl = (k, label) => `<th rowspan="2" class="tgl${EX[k] ? ' on' : ''}" onclick="toggleEx('${k}')"`
       + ` title="点击按「会员卡类型1」展开 / 收起">` + `<span class="arw">▸</span>${label}</th>`;
   const kidTh = k => (EX[k] ? K.map(x => `<th rowspan="2" class="kid">${x.c}</th>`).join('') : '');
@@ -747,6 +748,7 @@ function renderCompletion() {
       <th rowspan="2">营收</th><th rowspan="2">目标</th><th rowspan="2">完成率</th>
       ${thTgl('base', '客户基数')}${kidTh('base')}
       ${thTgl('cust', '客户数')}${kidTh('cust')}
+      ${thTgl('rep', '复购率')}${kidTh('rep')}
       ${thTgl('times', '客户次数')}${kidTh('times')}
       ${thTgl('freq', '消费频次')}${kidTh('freq')}
       <th rowspan="2">件数</th>
@@ -773,6 +775,12 @@ function renderCompletion() {
     const am = k => nf.format(Math.round(a.amts[k] || 0));
     const times = cs ? cs.T : 0, nCust = cs ? cs.N : 0;
     const kid = (k, arr, fmt) => EX[k] ? K.map(x => `<td class="kid">${fmt(arr[x.i] || 0)}</td>`).join('') : '';
+    // 分型单元格带占比提示：该类型 ÷ 该列合计（鼠标悬停显示）
+    const kidPct = (k, arr, denom, colName) => EX[k] ? K.map(x => {
+      const v = arr[x.i] || 0;
+      const t = denom ? `${x.c} ${nf.format(v)} ÷ ${colName}合计 ${nf.format(denom)} = ${pct(v / denom)}` : x.c;
+      return `<td class="kid" title="${t}">${nf.format(v)}</td>`;
+    }).join('') : '';
     const bPer = cb.per;
     const nPer = cs ? cs.per.map(p => p[0]) : [];
     const tPer = cs ? cs.per.map(p => p[1]) : [];
@@ -793,9 +801,15 @@ function renderCompletion() {
       <td>${money(a.rev)}</td><td>${money(tR)}</td>
       <td><span class="pill ${pillCls(rR)}">${pct(rR)}</span></td>
       <td title="客户基数：自 ${S.bStart} 起至今、按客户电话去重的累计客户数（与所选月份无关）">${nf.format(cb.N)}</td>
-      ${kid('base', bPer, v => nf.format(v))}
+      ${kidPct('base', bPer, cb.N, '客户基数')}
       <td title="客户数：所选区间去重客户（同一客户跨天只计 1 人）">${cs ? nf.format(nCust) : '—'}</td>
-      ${kid('cust', nPer, v => nf.format(v))}
+      ${kidPct('cust', nPer, nCust, '客户数')}
+      <td title="复购率 = 客户数 ÷ 客户基数（当月活跃客户占累计客户基数的比例）">${cb.N ? pct(nCust / cb.N) : '—'}</td>
+      ${EX.rep ? K.map(x => {
+        const nb = bPer[x.i] || 0;
+        const t = nb ? `${x.c} 客户数 ${nf.format(nPer[x.i] || 0)} ÷ ${x.c} 客户基数 ${nf.format(nb)} = ${pct((nPer[x.i] || 0) / nb)}` : `${x.c} 客户基数为 0`;
+        return `<td class="kid" title="${t}">${nb ? pct((nPer[x.i] || 0) / nb) : '—'}</td>`;
+      }).join('') : ''}
       <td title="客户次数：客户×天（同一天多次计 1 次、跨天各计 1 次）">${cs ? nf.format(times) : '—'}</td>
       ${kid('times', tPer, v => nf.format(v))}
       <td title="消费频次 = 客户次数 ÷ 客户数">${cs && nCust ? ratio(times / nCust) : '—'}</td>
@@ -1878,7 +1892,7 @@ function init() {
     `<br>② <b>数据边界</b>：营收/客户 2026-10 起取「新数据源」、此前取「数据源」，最新至 ${TM}-${String(MAXCURDAY).padStart(2, '0')}；现金流取两表同名列（见 ①），最新至 ${MAXCARDDATE.slice(5)}；「卡项流水」仅覆盖最近两个月，用于客户结构统计。` +
     `<br>③ <b>客户结构金额</b>：悬停显示的是「卡项流水」对应类别人次金额，合计 ${money(cardAmt)} 元，与现金流列（含现金/扫码直接收款）口径不同，不可相加；所选月份无卡项流水时该组显示「—」。` +
     `<br>④ <b>新客/临转会</b>：依据「数据源」2025-01 起的历史消费按手机号匹配，跨门店判定；手机号缺失或更换会误判为新客。` +
-    `<br>⑤ <b>客户基数/客户数/客户次数</b>：均按「会员卡类型1」分型（表头 ▸ 可展开）。客户数＝区间去重客户，客户次数＝客户×天，2024-01–2026-09 取「数据源」、2026-10 起取「消费流水」；客户基数＝自 ${S.bStart} 起至今按电话去重的累计客户数（公司口径含服务点/线上），与所选月份无关；分型为「用该类型消费过即计 1 人」的并集口径，同一客户跨类型消费会在多个分型各计 1 人，故各分型相加 ≥ 合计；仅有退款、无实际消费的客户不计入。` +
+    `<br>⑤ <b>客户基数/客户数/客户次数</b>：均按「会员卡类型1」分型（表头 ▸ 可展开）。客户数＝区间去重客户，客户次数＝客户×天，2024-01–2026-09 取「数据源」、2026-10 起取「消费流水」；客户基数＝自 ${S.bStart} 起至今按电话去重的累计客户数（公司口径含服务点/线上），与所选月份无关；分型为「用该类型消费过即计 1 人」的并集口径，同一客户跨类型消费会在多个分型各计 1 人，故各分型相加 ≥ 合计；仅有退款、无实际消费的客户不计入。<b>复购率</b>＝客户数 ÷ 客户基数（当月活跃客户占累计客户基数的比重），展开后按类型分别计算；鼠标悬停在「客户基数 / 客户数」的分型数字上，可看该类型占该列合计的比重。` +
     `<br>⑥ <b>目标</b>：2026-01～09 取「2026年营收+现金流目标」月目标 ÷ 当月天数（重庆公司＝7 店之和，年表「合计」行 1–9 月漏计果塘路店）；2026-10 起取「日目标」表（E盘 前端/目标）；营收目标对最终营收、现金流目标对现金流。` +
     (DATA.meta.dedupeRows
       ? `<br>⑦ <b>源表重复</b>：「数据源」2024 年每条记录重复出现 2 次，已按整行去重（剔除 ${DATA.meta.dedupeRows.toLocaleString()} 行），否则 2024 年营收/现金流会被放大一倍。去重后 <b>2024-09 现金流 ${money(agg('2024-09', ST, 1, 30).cash)} 元</b>仍为相邻月份（8 月 ${money(agg('2024-08', ST, 1, 31).cash)}、10 月 ${money(agg('2024-10', ST, 1, 31).cash)}）的十余倍，疑批量录入，<b>该月现金流不建议直接用于考核</b>。`
