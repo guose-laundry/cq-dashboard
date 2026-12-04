@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="build" content="20261204180628">
+<meta name="build" content="20261204182104">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>重庆公司经营数据看板 · 2026年12月</title>
 <style>
@@ -1409,7 +1409,8 @@ const CG = DATA.meta.catGoal || {};
 const CG_M = Object.keys(CG).sort();
 const GRPNAMES = SPEC.map(s => s[0]);
 // 选中月份没有目标时回退到最近的已维护月份（例：当前只维护了 12 月）
-function cgMonth(m) { return CG[m] ? m : (CG_M.length ? CG_M[CG_M.length - 1] : null); }
+// 只用当月目标：目标占比/目标件数是逐月维护的，跨月借用会误导（未维护的月份回退业务附件静态占比）
+function cgMonth(m) { return CG[m] ? m : null; }
 function cgNode(m, st) {
   const g = CG[m];
   if (!g) return null;
@@ -1466,8 +1467,8 @@ function renderCat() {
       const gIt = idx.reduce((s, ci) => s + a.items[ci], 0);
       const gRv = idx.reduce((s, ci) => s + a.rev[ci], 0);
       // 目标占比：优先取源表「N月各店件数占比」，缺项回退业务附件的大类占比
-      const gPct = gPctOf(g) != null ? gPctOf(g) : (kids.length ? gr : null);
-      const gTgtIt = gPct == null ? null : (gItOf(g) != null ? gItOf(g) : gPct * totTgt);
+      const gPct = gPctOf(g) != null ? gPctOf(g) : (node ? null : gr);
+      const gTgtIt = (!node || gPct == null) ? null : (gItOf(g) != null ? gItOf(g) : gPct * totTgt);
       const gRate = gTgtIt ? gIt / gTgtIt : null;
       const gGoal = gPct == null ? null : base * gPct;
       const gGap = gGoal == null ? null : gGoal - gRv;
@@ -1495,8 +1496,9 @@ function renderCat() {
         const ci = CATI[k[0]];
         const it = ci === undefined ? 0 : a.items[ci];
         const rv = ci === undefined ? 0 : a.rev[ci];
-        const kPct = gPctOf(k[0]) == null ? 0 : gPctOf(k[0]);          // 类内占比（源表缺项＝0 目标）
-        const kTgtIt = gItOf(k[0]) != null ? gItOf(k[0]) : (gTgtIt || 0) * kPct;
+        // 类内占比：源表缺项＝0 目标；整月无目标时回退业务附件静态类内占比
+        const kPct = gPctOf(k[0]) != null ? gPctOf(k[0]) : (node ? 0 : k[1]);
+        const kTgtIt = !node ? null : (gItOf(k[0]) != null ? gItOf(k[0]) : (gTgtIt || 0) * kPct);
         const kRate = kTgtIt ? it / kTgtIt : null;
         const kGoal = gGoal == null ? null : gGoal * kPct;               // 大类目标金额 × 类内占比
         const kGap = kGoal == null ? null : kGoal - rv;
@@ -1539,7 +1541,7 @@ function renderCat() {
   });
   const mg = document.getElementById('c-hint');
   mg.textContent = `${SC.m}｜${d1}–${d2}日（品类数据至 ${catMaxDay(SC.m)} 日）`
-    + (gm && gm !== SC.m ? `｜目标取 ${gm}` : '');
+    + (gm ? '' : '｜本月未维护品类目标（占比回退业务附件）');
 }
 
 /* ================= 奢洗情况（口径同品类分析所选区间） ================= */
@@ -1563,13 +1565,13 @@ function renderLux() {
   const tgtShare = cTgt ? luxTgt / cTgt : 0;
   const actShare = cmp.tot ? cmp.lux / cmp.tot : 0;
   const kpi = [
-    {cls: 't', k: '奢洗目标占比', v: pct(tgtShare, 1),
-     f: `<span>目标 ${nf1.format(luxTgt)} 件 ÷ 整体目标 ${nf1.format(cTgt)} 件</span>`},
+    {cls: 't', k: '奢洗目标占比', v: (luxTgt && cTgt) ? pct(tgtShare, 1) : '—',
+     f: `<span>${(luxTgt && cTgt) ? `目标 ${nf1.format(luxTgt)} 件 ÷ 整体目标 ${nf1.format(cTgt)} 件` : '本月未维护奢洗目标'}</span>`},
     {cls: actShare >= tgtShare ? 'g' : 'a', k: '实际奢洗占比', v: pct(actShare, 1),
      f: `<span>奢洗 ${nf.format(cmp.lux)} 件 ÷ 整体收件 ${nf.format(cmp.tot)} 件</span>`},
     {cls: luxTgt && cmp.lux >= luxTgt ? 'g' : 'a', k: '奢洗完成率',
      v: luxTgt ? pct(cmp.lux / luxTgt, 1) : '—',
-     f: `<span>奢洗 ${nf.format(cmp.lux)} 件 ÷ 目标 ${nf1.format(luxTgt)} 件</span>`},
+     f: `<span>${luxTgt ? `奢洗 ${nf.format(cmp.lux)} 件 ÷ 目标 ${nf1.format(luxTgt)} 件` : '本月未维护奢洗目标'}</span>`},
   ];
   document.getElementById('lux-kpi').innerHTML = kpi.map(c =>
     `<div class="kpi ${c.cls}"><div class="k"><span>${c.k}</span></div><div class="v">${c.v}</div><div class="f">${c.f}</div></div>`).join('');
@@ -1597,7 +1599,7 @@ function renderLux() {
   document.getElementById('tbl-lux').innerHTML = head + '<tbody>' + rows + '</tbody>';
 
   document.getElementById('lux-note').textContent =
-    `口径同「四、品类分析」：${SC.m}｜${d1}–${d2} 日` + (gm && gm !== SC.m ? `｜目标取 ${gm}` : '');
+    `口径同「四、品类分析」：${SC.m}｜${d1}–${d2} 日` + (gm ? '' : '｜本月未维护奢洗目标');
   document.getElementById('lux-tip').innerHTML =
     `<b>奢洗件数</b> = 「织物-奢洗」+「鞋靴-奢洗」实际收件件数（源表「品类」按品类-规整后归并）。<br>`
     + `<b>占单店整体数量占比</b> = 奢洗件数 ÷ 当店整体收件件数（分母为单店自身合计，不是公司合计）。<br>`
